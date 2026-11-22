@@ -10,7 +10,7 @@ export default function CourseCard({
   onEnroll,
   onUnenroll,
 }: {
-  course: Course;
+  course: Pick<Course, "_id" | "name" | "description" | "image">;
   onEdit: () => void;
   onDelete: () => void;
   enrolled?: boolean;
