@@ -3,7 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useAssignmentsStore } from "../../../../store/assignmentsStore";
+import {
+  useAssignmentsStore,
+  type Assignment,
+} from "../../../../store/assignmentsStore";
+import * as client from "../../../client";
 
 export default function AssignmentEditor() {
   const { cid, aid } = useParams();
@@ -25,10 +29,22 @@ export default function AssignmentEditor() {
     existing?.availableUntil ?? "",
   );
 
-  const save = () => {
-    const fields = {
+  const courseId = String(cid);
+
+  const onAddAssignment = async (draft: Omit<Assignment, "_id">) => {
+    const created = await client.createAssignmentForCourse(courseId, draft);
+    addAssignment(created);
+  };
+
+  const onUpdateAssignment = async (assignment: Assignment) => {
+    const saved = await client.updateAssignment(assignment);
+    updateAssignment(saved);
+  };
+
+  const save = async () => {
+    const draft = {
       title,
-      course: String(cid),
+      course: courseId,
       description,
       points,
       due,
@@ -36,9 +52,9 @@ export default function AssignmentEditor() {
       availableUntil,
     };
     if (existing) {
-      updateAssignment({ ...existing, ...fields });
+      await onUpdateAssignment({ ...existing, ...draft });
     } else {
-      addAssignment(fields);
+      await onAddAssignment(draft);
     }
     router.push(`/courses/${cid}/assignments`);
   };

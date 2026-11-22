@@ -1,48 +1,107 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import axios from "axios";
 import CourseCard from "./CourseCard";
-import {
-  emptyCourse,
-  useCoursesStore,
-  type Course,
-} from "../store/coursesStore";
-import { useEnrollmentsStore } from "../store/enrollmentsStore";
 import { useAccountContext } from "../account/AccountContext";
+import * as enrollmentsClient from "../enrollments/client";
+import type { Enrollment } from "../enrollments/client";
+
+const HTTP_SERVER = process.env.NEXT_PUBLIC_HTTP_SERVER;
+const COURSES_API = `${HTTP_SERVER}/api/courses`;
+
+type Course = {
+  _id: string;
+  name: string;
+  description: string;
+  image: string;
+};
+
+const emptyCourse: Course = {
+  _id: "0",
+  name: "New Course",
+  description: "New Description",
+  image: "/images/reactjs.jpg",
+};
 
 export default function Dashboard() {
-  const { currentUser } = useAccountContext();
-  const enrollments = useEnrollmentsStore((state) => state.enrollments);
-  const enrollUser = useEnrollmentsStore((state) => state.enrollUser);
-  const unenrollUser = useEnrollmentsStore((state) => state.unenrollUser);
-  const [showAllCourses, setShowAllCourses] = useState(false);
-  const courses = useCoursesStore((state) => state.courses);
-  const addCourse = useCoursesStore((state) => state.addCourse);
-  const updateCourse = useCoursesStore((state) => state.updateCourse);
+  const [courses, setCourses] = useState<Course[]>([]);
   const [course, setCourse] = useState<Course>(emptyCourse);
+
+  async function loadCourses() {
+    try {
+      const { data } = await axios.get(COURSES_API);
+      setCourses(data);
+    } catch {
+      setCourses([]);
+    }
+  }
+
+  useEffect(() => {
+    // The published list lives on Express, so the first paint requests it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load replaces the empty list
+    void loadCourses();
+  }, []);
+
+  const { currentUser } = useAccountContext();
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+
+  async function loadEnrollments() {
+    if (!currentUser) {
+      setEnrollments([]);
+      return;
+    }
+    try {
+      setEnrollments(await enrollmentsClient.findEnrollmentsForUser("current"));
+    } catch {
+      setEnrollments([]);
+    }
+  }
+
+  useEffect(() => {
+    // Enrollments belong to the signed-in user, so reload when that changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load replaces the list
+    void loadEnrollments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser]);
+
   const isEnrolled = (courseId: string) =>
-    enrollments.some(
-      (enrollment) =>
-        enrollment.user === currentUser?._id && enrollment.course === courseId,
-    );
-  const visibleCourses =
-    showAllCourses || !currentUser ? courses : courses.filter((c) => isEnrolled(c._id));
+    enrollments.some((enrollment) => enrollment.course === courseId);
+
+  async function enroll(courseId: string) {
+    if (!currentUser) return;
+    await enrollmentsClient.enrollIntoCourse(currentUser._id, courseId);
+    await loadEnrollments();
+  }
+
+  async function unenroll(courseId: string) {
+    if (!currentUser) return;
+    await enrollmentsClient.unenrollFromCourse(currentUser._id, courseId);
+    await loadEnrollments();
+  }
+
+  async function addCourse() {
+    try {
+      await axios.post(COURSES_API, course);
+      await loadCourses();
+    } catch {
+      /* companion server may be down */
+    }
+  }
+
+  async function updateCourse() {
+    await axios.put(`${COURSES_API}/${course._id}`, course);
+    await loadCourses();
+  }
+
+  async function deleteCourse(courseId: string) {
+    await axios.delete(`${COURSES_API}/${courseId}`);
+    await loadCourses();
+  }
 
   return (
     <div id="wd-dashboard">
-      <h1 id="wd-dashboard-title" className="flex items-center gap-3">
-        Dashboard
-        {currentUser && (
-          <button
-            type="button"
-            id="wd-enrollments-toggle"
-            className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white"
-            onClick={() => setShowAllCourses(!showAllCourses)}
-          >
-            {showAllCourses ? "My Enrollments" : "All Courses"}
-          </button>
-        )}
-      </h1>
+      <h1 id="wd-dashboard-title">Dashboard</h1>
       <hr />
       <h5 className="flex flex-wrap items-center gap-2">
         New Course
@@ -50,7 +109,7 @@ export default function Dashboard() {
           type="button"
           className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white"
           id="wd-add-new-course-click"
-          onClick={() => addCourse(course)}
+          onClick={addCourse}
         >
           Add
         </button>
@@ -58,7 +117,7 @@ export default function Dashboard() {
           type="button"
           className="rounded bg-yellow-400 px-3 py-1.5 text-sm font-medium"
           id="wd-update-course-click"
-          onClick={() => updateCourse(course)}
+          onClick={updateCourse}
         >
           Update
         </button>
@@ -69,15 +128,8 @@ export default function Dashboard() {
         onChange={(e) => setCourse({ ...course, name: e.target.value })}
         id="wd-course-name"
       />
-      <input
-        type="date"
-        className="mb-2 block w-full max-w-xl rounded border border-neutral-300 px-3 py-1.5"
-        value={course.startDate}
-        onChange={(e) => setCourse({ ...course, startDate: e.target.value })}
-        id="wd-course-start-date"
-      />
       <textarea
-        className="mb-2 block w-full max-w-xl rounded border border-neutral-300 px-3 py-1.5"
+        className="mb-3 block w-full max-w-xl rounded border border-neutral-300 px-3 py-1.5"
         rows={3}
         value={course.description}
         onChange={(e) =>
@@ -85,29 +137,22 @@ export default function Dashboard() {
         }
         id="wd-course-description"
       />
-      <input
-        className="mb-3 block w-full max-w-xl rounded border border-neutral-300 px-3 py-1.5"
-        value={course.number}
-        onChange={(e) => setCourse({ ...course, number: e.target.value })}
-        id="wd-course-number"
-      />
       <hr />
-      <h2 id="wd-dashboard-published">Published Courses ({visibleCourses.length})</h2>
+      <h2 id="wd-dashboard-published">Published Courses ({courses.length})</h2>
       <hr />
       <div
         id="wd-dashboard-courses"
         className="grid grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
       >
-        {visibleCourses.map((c) => (
+        {courses.map((c) => (
           <CourseCard
             key={c._id}
             course={c}
             onEdit={() => setCourse(c)}
-            enrolled={showAllCourses && currentUser ? isEnrolled(c._id) : undefined}
-            onEnroll={() => currentUser && enrollUser(currentUser._id, c._id)}
-            onUnenroll={() =>
-              currentUser && unenrollUser(currentUser._id, c._id)
-            }
+            onDelete={() => deleteCourse(c._id)}
+            enrolled={currentUser ? isEnrolled(c._id) : undefined}
+            onEnroll={() => enroll(c._id)}
+            onUnenroll={() => unenroll(c._id)}
           />
         ))}
       </div>
