@@ -10,6 +10,8 @@ const LINKS = [
   { href: "/labs/lab5", id: "wd-lab5-link", label: "Lab 5", match: (p: string) => p.includes("/lab5") },
   { href: "/", id: "wd-kambaz-link", label: "Kambaz", match: () => false },
   { href: "https://kambaz.dev/book/ch3", id: "wd-book-ch3-link", label: "Book Ch3", match: () => false },
+  { href: "https://github.com/william-johnson-psi/webdev-server", id: "wd-github-server-link", label: "Node Server GitHub", match: () => false },
+  { href: "https://webdev-server-ff9h.onrender.com", id: "wd-server-root-link", label: "Node Server", match: () => false },
 ] as const;
 const activeStyle = {
   backgroundColor: "#2563eb",
