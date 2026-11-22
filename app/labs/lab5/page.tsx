@@ -4,8 +4,7 @@ import WorkingWithRemoteObjects from "./WorkingWithRemoteObjects";
 import WorkingWithRemoteObjectsAsync from "./WorkingWithRemoteObjectsAsync";
 import WorkingWithRemoteArrays from "./WorkingWithRemoteArrays";
 import HttpClient from "./HttpClient"
-import HelloRoute from "./hello/HellRoute";
-import Calculator from "./Calculator"
+import HelloRoute from "./hello/HelloRoute";
 
 export default function Lab5() {
   const HTTP_SERVER = process.env.NEXT_PUBLIC_HTTP_SERVER;

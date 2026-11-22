@@ -48,7 +48,7 @@ export const deleteTodo = async (todo: { id: number }) => {
 };
 
 export const fetchHello = async () => {
-  const response = await fetch("/api/lab5/hello");
+  const response = await fetch("/labs/lab5/hello");
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }

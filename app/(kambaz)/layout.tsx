@@ -2,7 +2,7 @@ import { ReactNode } from "react";
 import "./kambaz.css";
 import KambazNavigation from "./Navigation";
 import Session from "./account/Session";
-import { AccountProvider } from "@/lib/account/AccountContext";
+import { AccountProvider } from "./account/AccountContext";
 
 export default function KambazLayout({
   children,
