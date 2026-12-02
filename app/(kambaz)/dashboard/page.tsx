@@ -1,104 +1,42 @@
 "use client";
-
 import { useEffect, useState } from "react";
-import axios from "axios";
 import CourseCard from "./CourseCard";
+import {
+  emptyCourse,
+  useCoursesStore,
+  type Course,
+} from "../store/coursesStore";
 import { useAccountContext } from "../account/AccountContext";
-import * as enrollmentsClient from "../enrollments/client";
-import type { Enrollment } from "../enrollments/client";
-
-const HTTP_SERVER = process.env.NEXT_PUBLIC_HTTP_SERVER;
-const COURSES_API = `${HTTP_SERVER}/api/courses`;
-
-type Course = {
-  _id: string;
-  name: string;
-  description: string;
-  image: string;
-};
-
-const emptyCourse: Course = {
-  _id: "0",
-  name: "New Course",
-  description: "New Description",
-  image: "/images/reactjs.jpg",
-};
-
+import * as client from "../courses/client";
 export default function Dashboard() {
-  const [courses, setCourses] = useState<Course[]>([]);
+  const courses = useCoursesStore((state) => state.courses);
+  const setCourses = useCoursesStore((state) => state.setCourses);
   const [course, setCourse] = useState<Course>(emptyCourse);
-
-  async function loadCourses() {
-    try {
-      const { data } = await axios.get(COURSES_API);
-      setCourses(data);
-    } catch {
-      setCourses([]);
-    }
-  }
-
-  useEffect(() => {
-    // The published list lives on Express, so the first paint requests it.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load replaces the empty list
-    void loadCourses();
-  }, []);
-
+  const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
   const { currentUser } = useAccountContext();
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-
-  async function loadEnrollments() {
-    if (!currentUser) {
-      setEnrollments([]);
-      return;
-    }
-    try {
-      setEnrollments(await enrollmentsClient.findEnrollmentsForUser("current"));
-    } catch {
-      setEnrollments([]);
-    }
-  }
-
+  const reload = async () => {
+    setCourses(await client.fetchAllCourses());
+    // findMyCourses needs a session (401 otherwise), so skip it when signed out.
+    const mine: Course[] = currentUser ? await client.findMyCourses() : [];
+    setEnrolledIds(mine.filter(Boolean).map((item) => item._id));
+  };
   useEffect(() => {
-    // Enrollments belong to the signed-in user, so reload when that changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load replaces the list
-    void loadEnrollments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reload replaces the cached lists
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the signed-in user changes
   }, [currentUser]);
-
-  const isEnrolled = (courseId: string) =>
-    enrollments.some((enrollment) => enrollment.course === courseId);
-
-  async function enroll(courseId: string) {
-    if (!currentUser) return;
-    await enrollmentsClient.enrollIntoCourse(currentUser._id, courseId);
-    await loadEnrollments();
-  }
-
-  async function unenroll(courseId: string) {
-    if (!currentUser) return;
-    await enrollmentsClient.unenrollFromCourse(currentUser._id, courseId);
-    await loadEnrollments();
-  }
-
-  async function addCourse() {
-    try {
-      await axios.post(COURSES_API, course);
-      await loadCourses();
-    } catch {
-      /* companion server may be down */
-    }
-  }
-
-  async function updateCourse() {
-    await axios.put(`${COURSES_API}/${course._id}`, course);
-    await loadCourses();
-  }
-
-  async function deleteCourse(courseId: string) {
-    await axios.delete(`${COURSES_API}/${courseId}`);
-    await loadCourses();
-  }
-
+  const onAddCourse = async () => {
+    await client.createCourse(course);
+    await reload();
+  };
+  const onUpdateCourse = async () => {
+    await client.updateCourse(course);
+    await reload();
+  };
+  const onDeleteCourse = async (courseId: string) => {
+    await client.deleteCourse(courseId);
+    await reload();
+  };
   return (
     <div id="wd-dashboard">
       <h1 id="wd-dashboard-title">Dashboard</h1>
@@ -109,7 +47,7 @@ export default function Dashboard() {
           type="button"
           className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white"
           id="wd-add-new-course-click"
-          onClick={addCourse}
+          onClick={onAddCourse}
         >
           Add
         </button>
@@ -117,7 +55,7 @@ export default function Dashboard() {
           type="button"
           className="rounded bg-yellow-400 px-3 py-1.5 text-sm font-medium"
           id="wd-update-course-click"
-          onClick={updateCourse}
+          onClick={onUpdateCourse}
         >
           Update
         </button>
@@ -148,11 +86,10 @@ export default function Dashboard() {
           <CourseCard
             key={c._id}
             course={c}
+            enrolledIds={enrolledIds}
+            onChange={reload}
             onEdit={() => setCourse(c)}
-            onDelete={() => deleteCourse(c._id)}
-            enrolled={currentUser ? isEnrolled(c._id) : undefined}
-            onEnroll={() => enroll(c._id)}
-            onUnenroll={() => unenroll(c._id)}
+            onDelete={() => onDeleteCourse(c._id)}
           />
         ))}
       </div>

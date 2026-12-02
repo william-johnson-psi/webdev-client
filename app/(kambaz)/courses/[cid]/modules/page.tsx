@@ -25,8 +25,10 @@ export default function Modules() {
 
   const updateModule = useModulesStore((state) => state.updateModule);
   const onUpdateModule = async (module: CourseModule) => {
-    const saved = await client.updateModule(module);
-    updateModule(saved);
+    // The server replies with updateOne's status ({ acknowledged, modifiedCount }),
+    // not the module, so the cache is updated with the module that was saved.
+    await client.updateModule(module);
+    updateModule(module);
   };
 
   useEffect(() => {

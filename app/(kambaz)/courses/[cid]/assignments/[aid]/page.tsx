@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -30,6 +30,27 @@ export default function AssignmentEditor() {
   );
 
   const courseId = String(cid);
+  // "/assignments/new" creates; any other id edits that assignment.
+  const isNew = aid === "new";
+
+  // The database is the source of truth: load the assignment so a direct
+  // visit or refresh shows what is stored, not the seed data in the store.
+  useEffect(() => {
+    if (isNew) return;
+    client
+      .findAssignmentById(String(aid))
+      .then((stored: Assignment) => {
+        setTitle(stored.title ?? "");
+        setDescription(stored.description ?? "");
+        setPoints(stored.points ?? 100);
+        setDue(stored.due ?? "");
+        setAvailable(stored.available ?? "");
+        setAvailableUntil(stored.availableUntil ?? "");
+      })
+      .catch(() => {
+        /* not found or server down: keep whatever the store had */
+      });
+  }, [aid, isNew]);
 
   const onAddAssignment = async (draft: Omit<Assignment, "_id">) => {
     const created = await client.createAssignmentForCourse(courseId, draft);
@@ -37,8 +58,11 @@ export default function AssignmentEditor() {
   };
 
   const onUpdateAssignment = async (assignment: Assignment) => {
-    const saved = await client.updateAssignment(assignment);
-    updateAssignment(saved);
+    // The server replies with updateOne's status ({ acknowledged, modifiedCount }),
+    // not the assignment, so the cache is updated with the assignment that was saved.
+    await client.updateAssignment(assignment);
+    if (existing) updateAssignment(assignment);
+    else addAssignment(assignment);
   };
 
   const save = async () => {
@@ -51,10 +75,10 @@ export default function AssignmentEditor() {
       available,
       availableUntil,
     };
-    if (existing) {
-      await onUpdateAssignment({ ...existing, ...draft });
-    } else {
+    if (isNew) {
       await onAddAssignment(draft);
+    } else {
+      await onUpdateAssignment({ ...existing, ...draft, _id: String(aid) });
     }
     router.push(`/courses/${cid}/assignments`);
   };
